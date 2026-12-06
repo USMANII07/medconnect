@@ -1,0 +1,1 @@
+Runtime JSON storage is created automatically by the backend. Do not commit local account, order, notification, or other database records. Use the seed:demo script to populate fictional demo listings. The JSON files are ignored by Git.

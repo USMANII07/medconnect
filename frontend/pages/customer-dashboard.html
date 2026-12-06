@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#0a1b36">
+    <meta name="theme-color" content="#1d3028">
     <title>Customer Dashboard | MedConnect</title>
     <link rel="stylesheet" href="../style.css">
 </head>
@@ -95,9 +95,25 @@
                 <article class="customer-feature-card"><span class="feature-icon feature-orange"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9h-9zM15 3.5V9h5.5A9 9 0 0 0 15 3.5Z"/><path d="M8 13h8m-4-4v8"/></svg></span><h3>24/7 Support</h3><p>MedConnect helps you browse medicine listings with clarity.</p><span class="feature-static-note">Here to help you search</span></article>
             </section>
 
-            <section class="nearby-pharmacy-panel" id="nearby-pharmacies">
-                <div><span class="section-kicker">AROUND YOU</span><h2>Find a nearby pharmacy</h2><p>Open Google Maps to see pharmacy search results near you.</p><p class="nearby-privacy-note">Google Maps handles your location and may ask for permission. MedConnect does not request or store your location for this search.</p><p class="form-message dashboard-message" id="mapMessage" role="status" aria-live="polite"></p></div>
-                <button class="nearby-button" id="findNearby" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>Find Pharmacies Near Me</button>
+            <section class="nearby-pharmacy-panel" id="nearby-pharmacies" aria-labelledby="nearbyTitle">
+                <div class="nearby-panel-heading">
+                    <div><span class="section-kicker">AROUND YOU</span><h2 id="nearbyTitle">Pharmacies near your location</h2><p>Explore nearby pharmacy search results on Google Maps.</p></div>
+                    <div class="nearby-map-actions">
+                        <label for="nearbyFacilityType">Show
+                            <select id="nearbyFacilityType"><option value="pharmacies" selected>Pharmacies</option><option value="hospitals">Hospitals</option><option value="clinics">Clinics</option><option value="medical facilities">All medical facilities</option></select>
+                        </label>
+                        <button class="nearby-button" id="findNearby" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>Use my location</button>
+                    </div>
+                </div>
+                <div class="nearby-map-frame">
+                    <iframe id="nearbyMap" title="Google Maps search for nearby pharmacies" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen src="https://maps.google.com/maps?q=pharmacies%20near%20me&amp;output=embed"></iframe>
+                    <div class="map-attribution">Map and place results provided by Google Maps</div>
+                </div>
+                <div class="nearby-panel-footer">
+                    <p class="nearby-privacy-note">Your browser asks before sharing. When you choose Use my location, coordinates go to Google Maps; MedConnect does not store them.</p>
+                    <a id="openNearbyMaps" href="https://www.google.com/maps/search/?api=1&amp;query=pharmacies%20near%20me" target="_blank" rel="noopener noreferrer">Open larger map <span aria-hidden="true">↗</span></a>
+                </div>
+                <p class="form-message dashboard-message" id="mapMessage" role="status" aria-live="polite"></p>
             </section>
         </main>
         <footer class="customer-footer"><span>© MedConnect</span><span>Medicine information and availability are provided by participating pharmacies.</span></footer>

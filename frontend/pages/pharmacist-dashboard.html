@@ -8,7 +8,7 @@
 </head>
 <body class="dashboard-page" data-dashboard-role="Pharmacist">
     <header class="header dashboard-header">
-        <a class="logo" href="../index.html"><span class="logo-icon" aria-hidden="true">✚</span><span>MedConnect</span></a>
+        <a class="logo" href="../index.html"><span class="wordmark-med">Med</span><span class="wordmark-connect">Connect</span></a>
         <div class="header-buttons">
             <span class="dashboard-muted" id="dashboardUser"></span>
             <button class="nav-signup" type="button" data-logout>Log out</button>
@@ -19,6 +19,21 @@
             <span class="section-tag">PHARMACIST DASHBOARD</span>
             <h1>Pharmacy and inventory</h1>
             <p>Manage your pharmacy profile, medicine stock, prices, and expiry dates.</p>
+        </section>
+
+        <section class="dashboard-panel license-review-panel" id="licenseReviewPanel" hidden aria-labelledby="licenseReviewTitle">
+            <span class="section-tag">PHARMACY LICENSE REVIEW</span>
+            <h2 id="licenseReviewTitle">Your license is awaiting review</h2>
+            <p id="licenseReviewMessage">A MedConnect administrator needs to review your pharmacy license before pharmacist tools are available.</p>
+            <p class="license-review-note">Your license number was submitted with your account. Verification is a manual review; this screen does not claim an automatic check with a licensing authority.</p>
+            <form class="license-resubmit-form" id="licenseResubmitForm" hidden>
+                <label for="replacementLicenseNumber">Correct pharmacy license number
+                    <input id="replacementLicenseNumber" name="pharmacyLicenseNumber" maxlength="100" required>
+                </label>
+                <button class="dashboard-action" type="submit">Resubmit for review</button>
+                <p class="form-message" id="licenseResubmitMessage" role="status" aria-live="polite"></p>
+            </form>
+            <a class="license-contact-link" href="https://wa.me/923351230501" target="_blank" rel="noopener noreferrer">Contact MedConnect support</a>
         </section>
 
         <section class="dashboard-panel" id="pharmacyPanel">

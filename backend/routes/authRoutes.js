@@ -4,7 +4,7 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const { readData, saveData } = require("../utils/database");
 const { jwtSecret, isProduction } = require("../utils/config");
-const { requireAuth } = require("../middleware/authMiddleware");
+const { requireAuth, requireRole } = require("../middleware/authMiddleware");
 
 const router = express.Router();
 const cookieOptions = {
@@ -17,7 +17,7 @@ const cookieOptions = {
 // REGISTER API
 router.post("/signup", async (req, res) => {
     try {
-        const { name, email, password, role } = req.body || {};
+        const { name, email, password, role, pharmacyLicenseNumber } = req.body || {};
 
         // Check required fields
         if ([name, email, password, role].some(
@@ -51,6 +51,13 @@ router.post("/signup", async (req, res) => {
             });
         }
 
+        const cleanLicenseNumber = typeof pharmacyLicenseNumber === "string"
+            ? pharmacyLicenseNumber.trim().replace(/\s+/g, " ")
+            : "";
+        if (role === "Pharmacist" && (cleanLicenseNumber.length < 3 || cleanLicenseNumber.length > 100)) {
+            return res.status(400).json({ message: "Enter a valid pharmacy license number (3 to 100 characters)" });
+        }
+
         // Read existing users
         const users = await readData("users.json");
 
@@ -76,6 +83,11 @@ router.post("/signup", async (req, res) => {
             email: normalizedEmail,
             passwordHash,
             role,
+            ...(role === "Pharmacist" ? {
+                pharmacyLicenseNumber: cleanLicenseNumber,
+                licenseVerificationStatus: "Pending",
+                licenseSubmittedAt: new Date().toISOString()
+            } : {}),
             createdAt: new Date().toISOString()
         };
 
@@ -88,7 +100,9 @@ router.post("/signup", async (req, res) => {
 
         // Send response without password
         res.status(201).json({
-            message: "Registration successful!",
+            message: role === "Pharmacist"
+                ? "Account created. Your pharmacy license is waiting for review."
+                : "Registration successful!",
             user: {
                 id: newUser.id,
                 name: newUser.name,
@@ -166,6 +180,31 @@ router.patch("/profile", requireAuth, async (req, res) => {
     } catch (error) { console.error("Profile update error:", error); res.status(500).json({ message: "Unable to update your profile" }); }
 });
 
+router.patch("/pharmacy-license", requireAuth, requireRole("Pharmacist"), async (req, res) => {
+    try {
+        const licenseNumber = typeof req.body?.pharmacyLicenseNumber === "string"
+            ? req.body.pharmacyLicenseNumber.trim().replace(/\s+/g, " ")
+            : "";
+        if (licenseNumber.length < 3 || licenseNumber.length > 100) {
+            return res.status(400).json({ message: "Enter a valid pharmacy license number (3 to 100 characters)" });
+        }
+        const users = await readData("users.json");
+        const user = users.find(record => String(record.id) === String(req.user.id) && record.role === "Pharmacist");
+        if (!user) return res.status(404).json({ message: "Pharmacist account not found" });
+        if (user.licenseVerificationStatus !== "Rejected") {
+            return res.status(409).json({ message: "A license can only be corrected after a rejected review" });
+        }
+        user.pharmacyLicenseNumber = licenseNumber;
+        user.licenseVerificationStatus = "Pending";
+        user.licenseSubmittedAt = new Date().toISOString();
+        await saveData("users.json", users);
+        res.json({ message: "Updated license number submitted for review", user: publicUser(user) });
+    } catch (error) {
+        console.error("Pharmacy license resubmission error:", error);
+        res.status(500).json({ message: "Unable to submit the updated license number" });
+    }
+});
+
 router.post("/logout", (req, res) => {
     res.clearCookie("medconnect_token", cookieOptions);
     res.json({ message: "Logged out successfully" });
@@ -176,7 +215,10 @@ function publicUser(user) {
         id: String(user.id),
         name: user.name,
         email: user.email,
-        role: user.role
+        role: user.role,
+        ...(user.role === "Pharmacist" ? {
+            licenseVerificationStatus: user.licenseVerificationStatus || "Existing account"
+        } : {})
     };
 }
 

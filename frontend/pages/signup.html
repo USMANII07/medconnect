@@ -8,10 +8,7 @@
 </head>
 <body class="signup-page">
     <header class="header">
-        <a class="logo signup-header" href="../index.html">
-            <span class="logo-icon" aria-hidden="true">✚</span>
-            <span>MedConnect</span>
-        </a>
+        <a class="logo signup-header" href="../index.html"><span class="wordmark-med">Med</span><span class="wordmark-connect">Connect</span></a>
         <div class="header-buttons">
             <a class="nav-login" href="../index.html">Home</a>
         </div>
@@ -38,6 +35,12 @@
                         <option value="Customer">Customer</option>
                         <option value="Pharmacist">Pharmacist</option>
                     </select>
+                </label>
+
+                <label for="pharmacyLicenseNumber" class="license-number-field" id="pharmacyLicenseField" hidden>
+                    Pharmacy license number
+                    <input id="pharmacyLicenseNumber" name="pharmacyLicenseNumber" type="text" minlength="3" maxlength="100" autocomplete="off" aria-describedby="licenseHelp">
+                    <small id="licenseHelp">Enter the number shown on your current pharmacy license. A MedConnect admin will review it before pharmacist tools are enabled.</small>
                 </label>
 
                 <label for="password">Password

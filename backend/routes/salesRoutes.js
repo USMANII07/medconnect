@@ -1,10 +1,10 @@
 const express = require("express");
 const { readData, saveData } = require("../utils/database");
-const { requireAuth, requireRole } = require("../middleware/authMiddleware");
+const { requireAuth, requireRole, requireVerifiedPharmacist } = require("../middleware/authMiddleware");
 const enqueueMutation = require("../utils/mutationQueue");
 
 const router = express.Router();
-const pharmacist = [requireAuth, requireRole("Pharmacist")];
+const pharmacist = [requireAuth, requireRole("Pharmacist"), requireVerifiedPharmacist];
 const admin = [requireAuth, requireRole("Admin")];
 const id = prefix => `${prefix}-${Date.now()}-${require("crypto").randomBytes(4).toString("hex").toUpperCase()}`;
 

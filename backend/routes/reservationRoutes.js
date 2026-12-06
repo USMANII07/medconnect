@@ -1,10 +1,10 @@
 const express = require("express");
 const { readData, saveData } = require("../utils/database");
-const { requireAuth, requireRole } = require("../middleware/authMiddleware");
+const { requireAuth, requireRole, requireVerifiedPharmacist } = require("../middleware/authMiddleware");
 const enqueueMutation = require("../utils/mutationQueue");
 const router = express.Router();
 const customer = [requireAuth, requireRole("Customer")];
-const pharmacist = [requireAuth, requireRole("Pharmacist")];
+const pharmacist = [requireAuth, requireRole("Pharmacist"), requireVerifiedPharmacist];
 const uid = () => `RSV-${Date.now()}-${require("crypto").randomBytes(4).toString("hex").toUpperCase()}`;
 
 router.post("/customer/reservations", ...customer, async (req, res) => {

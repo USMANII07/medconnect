@@ -93,7 +93,42 @@ async function startDashboard() {
         if (name) name.textContent = user.name;
 
         if (expectedRole === "Customer") await setupCustomerDashboard(user);
-        if (expectedRole === "Pharmacist") await setupPharmacistDashboard();
+        if (expectedRole === "Pharmacist" && ["Pending", "Rejected"].includes(user.licenseVerificationStatus)) {
+            const main = document.querySelector(".dashboard-main");
+            const reviewPanel = document.getElementById("licenseReviewPanel");
+            if (main && reviewPanel) {
+                for (const child of main.children) child.hidden = child !== reviewPanel;
+                reviewPanel.hidden = false;
+                const title = reviewPanel.querySelector("h2");
+                const detail = document.getElementById("licenseReviewMessage");
+                if (user.licenseVerificationStatus === "Rejected") {
+                    if (title) title.textContent = "Your license needs another review";
+                    if (detail) detail.textContent = "The submitted license was not approved. Contact MedConnect support to ask about correcting or resubmitting your details.";
+                    const resubmitForm = document.getElementById("licenseResubmitForm");
+                    if (resubmitForm) {
+                        resubmitForm.hidden = false;
+                        resubmitForm.addEventListener("submit", async event => {
+                            event.preventDefault();
+                            const submitButton = resubmitForm.querySelector("button[type=submit]");
+                            submitButton.disabled = true;
+                            try {
+                                const result = await apiRequest("/auth/pharmacy-license", {
+                                    method: "PATCH",
+                                    body: Object.fromEntries(new FormData(resubmitForm))
+                                });
+                                if (title) title.textContent = "Your updated license is awaiting review";
+                                if (detail) detail.textContent = result.message;
+                                resubmitForm.hidden = true;
+                                setMessage(document.getElementById("licenseResubmitMessage"), "", "success");
+                            } catch (error) {
+                                setMessage(document.getElementById("licenseResubmitMessage"), error.message);
+                                submitButton.disabled = false;
+                            }
+                        });
+                    }
+                }
+            }
+        } else if (expectedRole === "Pharmacist") await setupPharmacistDashboard();
         if (expectedRole === "Admin") await setupAdminDashboard();
     } catch (error) {
         const message = document.querySelector(".dashboard-message");
@@ -293,29 +328,49 @@ async function setupCustomerDashboard(user) {
 function setupNearbyPharmacies() {
     const findButton = document.getElementById("findNearby");
     const message = document.getElementById("mapMessage");
-    if (!findButton || !message) return;
+    const map = document.getElementById("nearbyMap");
+    const openMap = document.getElementById("openNearbyMaps");
+    const facilitySelect = document.getElementById("nearbyFacilityType");
+    if (!findButton || !message || !map) return;
 
-    const mapsSearchUrl = "https://www.google.com/maps/search/?api=1&query=pharmacies%20near%20me";
+    let userCoordinates = null;
+    const updateMap = () => {
+        const facility = facilitySelect?.value || "pharmacies";
+        const location = userCoordinates ? `${userCoordinates.latitude}, ${userCoordinates.longitude}` : "me";
+        const query = encodeURIComponent(`${facility} near ${location}`);
+        map.src = `https://maps.google.com/maps?q=${query}&output=embed`;
+        map.title = `Google Maps search for ${facility} near your location`;
+        if (openMap) openMap.href = `https://www.google.com/maps/search/?api=1&query=${query}`;
+    };
+    facilitySelect?.addEventListener("change", updateMap);
 
     findButton.addEventListener("click", () => {
-        // Keep window.open synchronous with the click so popup blockers allow it.
-        const mapsTab = window.open(mapsSearchUrl, "_blank");
-        if (mapsTab) {
-            mapsTab.opener = null;
-            message.textContent = "Opening Google Maps in a new tab. Google Maps may ask for your location.";
-            message.className = "form-message dashboard-message info";
+        if (!navigator.geolocation) {
+            setMessage(message, "Location is not available in this browser. Use the embedded map or open Google Maps to search manually.", "warning");
             return;
         }
-
-        message.replaceChildren();
-        message.append("Your browser blocked the new tab. ");
-        const link = document.createElement("a");
-        link.href = mapsSearchUrl;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        link.textContent = "Open the pharmacy search in Google Maps";
-        message.appendChild(link);
-        message.className = "form-message dashboard-message warning";
+        findButton.disabled = true;
+        findButton.setAttribute("aria-busy", "true");
+        setMessage(message, "Waiting for your location permission…", "info");
+        navigator.geolocation.getCurrentPosition(position => {
+            userCoordinates = {
+                latitude: position.coords.latitude,
+                longitude: position.coords.longitude
+            };
+            updateMap();
+            setMessage(message, "The map is now centered on pharmacy search results near your location.", "success");
+            findButton.disabled = false;
+            findButton.removeAttribute("aria-busy");
+        }, error => {
+            const detail = error.code === error.PERMISSION_DENIED
+                ? "Location access was declined. The embedded map remains available; you can search an area in Google Maps."
+                : error.code === error.TIMEOUT
+                    ? "Location lookup timed out. Please try again or search an area in Google Maps."
+                    : "We could not get your location. The embedded map remains available for manual search.";
+            setMessage(message, detail, "warning");
+            findButton.disabled = false;
+            findButton.removeAttribute("aria-busy");
+        }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 });
     });
 }
 
@@ -649,8 +704,8 @@ async function setupAdminDashboard() {
         const data=await apiRequest("/admin/data");container.replaceChildren();
         const nav=document.createElement("nav");nav.className="admin-nav";const sections=["Dashboard","Customers","Pharmacists","Pharmacies","Medicines","Inventory","Orders","Sales","Payments","Reports","Notifications"];const body=document.createElement("div");container.append(nav,body);
         function show(section){body.replaceChildren();for(const tab of nav.children)tab.classList.toggle("active",tab.textContent===section);const metric=(label,value)=>{const c=document.createElement("article");c.className="dashboard-card";addText(c,"p",label);addText(c,"h3",String(value));body.appendChild(c);};
-          if(section==="Dashboard"){const grid=document.createElement("div");grid.className="dashboard-results";body.appendChild(grid);for(const [label,value] of Object.entries({Customers:data.counts.customers,Pharmacists:data.counts.pharmacists,"Registered pharmacies":data.counts.pharmacies,"Pending pharmacy approvals":data.counts.pendingPharmacyApprovals||0,"Active pharmacies":data.counts.activePharmacies||0,Medicines:data.counts.medicines,Orders:data.counts.orders,"Pending orders":data.counts.pending,"Low stock records":data.counts.lowStock||0,"Expired stock records":data.counts.expiredInventory||0,"Delivered orders":data.counts.completed,"Demo payments":data.counts.payments,"Recorded sales":data.counts.sales||0,"Sales revenue (Rs.)":Number(data.counts.salesRevenue||0).toFixed(2)})){const c=document.createElement("article");c.className="dashboard-card";addText(c,"p",label);addText(c,"h3",String(value));grid.appendChild(c);}addText(body,"h2","Recent orders");renderRows(body,data.orders.slice(-8).reverse().map(o=>[o.id,o.customer?.name,o.pharmacy?.name,o.status,`Rs. ${o.total}`]));}
-          if(section==="Customers"||section==="Pharmacists"){const users=data.users.filter(u=>u.role===(section==="Customers"?"Customer":"Pharmacist"));const search=document.createElement("input");search.placeholder=`Search ${section.toLowerCase()}`;body.appendChild(search);const list=document.createElement("div");list.className="dashboard-results";body.appendChild(list);const draw=()=>{list.replaceChildren();users.filter(u=>(u.name+u.email).toLowerCase().includes(search.value.toLowerCase())).forEach(u=>{const c=document.createElement("article");c.className="dashboard-card";addText(c,"h3",u.name);addText(c,"p",`${u.email} · ${u.role} · ${u.active===false?"Inactive":"Active"}`);if(u.pharmacyId){const p=data.pharmacies.find(x=>String(x.id)===String(u.pharmacyId));addText(c,"p",`Pharmacy: ${p?.name||"Not assigned"}`);}const b=document.createElement("button");b.className="dashboard-action";b.textContent=u.active===false?"Activate":"Deactivate";b.onclick=async()=>{await apiRequest(`/admin/users/${encodeURIComponent(u.id)}`,{method:"PATCH",body:{active:u.active===false}});u.active=u.active===false;draw();};c.appendChild(b);list.appendChild(c);});};search.oninput=draw;draw();}
+          if(section==="Dashboard"){const grid=document.createElement("div");grid.className="dashboard-results";body.appendChild(grid);for(const [label,value] of Object.entries({Customers:data.counts.customers,Pharmacists:data.counts.pharmacists,"Registered pharmacies":data.counts.pharmacies,"Pending pharmacy approvals":data.counts.pendingPharmacyApprovals||0,"Pharmacy license reviews":data.counts.pendingLicenseReviews||0,"Active pharmacies":data.counts.activePharmacies||0,Medicines:data.counts.medicines,Orders:data.counts.orders,"Pending orders":data.counts.pending,"Low stock records":data.counts.lowStock||0,"Expired stock records":data.counts.expiredInventory||0,"Delivered orders":data.counts.completed,"Demo payments":data.counts.payments,"Recorded sales":data.counts.sales||0,"Sales revenue (Rs.)":Number(data.counts.salesRevenue||0).toFixed(2)})){const c=document.createElement("article");c.className="dashboard-card";addText(c,"p",label);addText(c,"h3",String(value));grid.appendChild(c);}addText(body,"h2","Recent orders");renderRows(body,data.orders.slice(-8).reverse().map(o=>[o.id,o.customer?.name,o.pharmacy?.name,o.status,`Rs. ${o.total}`]));}
+          if(section==="Customers"||section==="Pharmacists"){const users=data.users.filter(u=>u.role===(section==="Customers"?"Customer":"Pharmacist"));if(section==="Pharmacists")addText(body,"p","Review submitted license details against the issuing authority before marking a license verified.","dashboard-muted");const search=document.createElement("input");search.placeholder=`Search ${section.toLowerCase()}`;body.appendChild(search);const list=document.createElement("div");list.className="dashboard-results";body.appendChild(list);const draw=()=>{list.replaceChildren();users.filter(u=>(u.name+u.email).toLowerCase().includes(search.value.toLowerCase())).forEach(u=>{const c=document.createElement("article");c.className="dashboard-card";addText(c,"h3",u.name);addText(c,"p",`${u.email} · ${u.role} · ${u.active===false?"Inactive":"Active"}`);if(u.pharmacyId){const p=data.pharmacies.find(x=>String(x.id)===String(u.pharmacyId));addText(c,"p",`Pharmacy: ${p?.name||"Not assigned"}`);}if(section==="Pharmacists"){addText(c,"p",`Pharmacy license: ${u.pharmacyLicenseNumber||"Not provided"}`);const reviewStatus=u.licenseVerificationStatus||"Existing account";addText(c,"p",`License review: ${reviewStatus}`);if(["Pending","Rejected"].includes(u.licenseVerificationStatus)&&u.pharmacyLicenseNumber){for(const decision of ["Verified","Rejected"]){const reviewButton=document.createElement("button");reviewButton.type="button";reviewButton.className="dashboard-action";reviewButton.style.marginRight="8px";reviewButton.textContent=decision==="Verified"?"Mark license verified":"Reject license";reviewButton.onclick=async()=>{reviewButton.disabled=true;try{await apiRequest(`/admin/users/${encodeURIComponent(u.id)}`,{method:"PATCH",body:{licenseVerificationStatus:decision}});u.licenseVerificationStatus=decision;draw();}catch(error){setMessage(document.getElementById("adminMessage"),error.message);reviewButton.disabled=false;}};c.appendChild(reviewButton);}}}const b=document.createElement("button");b.className="dashboard-action";b.textContent=u.active===false?"Activate":"Deactivate";b.onclick=async()=>{await apiRequest(`/admin/users/${encodeURIComponent(u.id)}`,{method:"PATCH",body:{active:u.active===false}});u.active=u.active===false;draw();};c.appendChild(b);list.appendChild(c);});};search.oninput=draw;draw();}
           if(section==="Pharmacies"){const list=document.createElement("div");list.className="dashboard-results";body.appendChild(list);data.pharmacies.forEach(p=>{const card=document.createElement("article");card.className="dashboard-card";addText(card,"h3",`${p.name}${p.demoData?" · FICTIONAL DEMO":""}`);addText(card,"p",`Approval: ${p.approvalStatus|| (p.active===false?"Inactive":"Approved")} · ${p.address||""} · ${p.city||""}`);if(p.area||p.openingHours)addText(card,"p",`${p.area||p.address||""} · ${p.openingHours||"Hours not set"}`);if(p.approvalStatus==="Pending"){for(const status of ["Approved","Rejected"]){const decision=document.createElement("button");decision.type="button";decision.className="dashboard-action";decision.style.marginRight="8px";decision.textContent=status;decision.onclick=async()=>{await apiRequest(`/admin/pharmacies/${encodeURIComponent(p.id)}`,{method:"PATCH",body:{approvalStatus:status}});p.approvalStatus=status;p.active=status==="Approved";show("Pharmacies");};card.appendChild(decision);}}const form=adminForm([["name","Pharmacy name"],["address","Address"],["city","City"],["phone","Phone"],["location","Location"]]);form.elements.phone.required=false;form.elements.location.required=false;for(const [key,value] of Object.entries({name:p.name,address:p.address,city:p.city,phone:p.phone||"",location:p.location||""}))form.elements[key].value=value;const save=form.querySelector("button");save.textContent="Save pharmacy";form.onsubmit=async e=>{e.preventDefault();await apiRequest(`/admin/pharmacies/${encodeURIComponent(p.id)}`,{method:"PATCH",body:Object.fromEntries(new FormData(form))});location.reload();};card.appendChild(form);const active=document.createElement("button");active.className="dashboard-action";active.textContent=p.active===false?"Activate":"Deactivate";active.onclick=async()=>{await apiRequest(`/admin/pharmacies/${encodeURIComponent(p.id)}`,{method:"PATCH",body:{active:p.active===false}});location.reload();};card.appendChild(active);list.appendChild(card);});const form=adminForm([["name","Pharmacy name"],["address","Address"],["city","City"],["phone","Phone"],["location","Location"]]);form.elements.phone.required=false;form.elements.location.required=false;body.appendChild(form);form.onsubmit=async e=>{e.preventDefault();await apiRequest("/admin/pharmacies",{method:"POST",body:Object.fromEntries(new FormData(form))});location.reload();};}
           if(section==="Medicines"){addText(body,"p","Search current medicine listings and compare pharmacy stock. Catalog records and inventory prices remain managed separately.","dashboard-muted");const searchForm=document.createElement("form");searchForm.className="dashboard-form";searchForm.id="adminMedicineSearchForm";searchForm.onsubmit=e=>e.preventDefault();const label=document.createElement("label");label.className="full-width";label.textContent="Search medicine, generic name, or brand";const input=document.createElement("input");input.name="search";input.type="search";input.placeholder="e.g. Panadol or paracetamol";label.appendChild(input);const button=document.createElement("button");button.type="submit";button.className="dashboard-action";button.textContent="Search medicines";searchForm.append(label,button);body.appendChild(searchForm);const results=document.createElement("div");results.className="dashboard-results";results.setAttribute("aria-live","polite");body.appendChild(results);let version=0,controller=null;searchForm.addEventListener("submit",async e=>{e.preventDefault();const current=++version;controller?.abort();controller=new AbortController();results.setAttribute("aria-busy","true");setMessage(document.getElementById("adminMessage"),"Searching medicines…","info");try{const q=new URLSearchParams({search:input.value.trim(),availability:"all"});const response=await apiRequest("/customer/medicines?"+q,{signal:controller.signal,redirectOnUnauthorized:false,cache:"no-store"});if(response.success===false)throw new Error(response.message||"Medicine search failed");if(!Array.isArray(response.medicines))throw new Error("Medicine search returned an invalid response");if(current!==version)return;const rows=response.medicines.map(m=>[m.name,m.genericName||"",m.brandName||"",[m.strength,m.dosageForm].filter(Boolean).join(" "),m.category,m.pharmacy?.name||"Unavailable",m.availabilityStatus,m.quantity,`Rs. ${Number(m.price).toFixed(2)}`,m.expiryDate||""]);if(rows.length)renderRows(results,[["Medicine","Generic","Brand","Strength / Form","Category","Pharmacy","Availability","Stock","Price","Expiry"],...rows]);else showEmpty(results,"No medicine listings matched that search.");setMessage(document.getElementById("adminMessage"),`${rows.length} listing${rows.length===1?"":"s"} found.`,rows.length?"success":"info");}catch(error){if(error.name!=="AbortError"&&current===version)setMessage(document.getElementById("adminMessage"),error.message);}finally{if(current===version)results.removeAttribute("aria-busy");}});const rows=(data.catalog||data.medicines).map(m=>[m.id,m.name,m.genericName||"",m.brandName||"",[m.strength,m.dosageForm].filter(Boolean).join(" "),m.category,m.prescriptionRequired?"Yes":"No",m.active===false?"Inactive":"Active",m.demoData?"DEMO":"Existing"]);addText(body,"h3","Central medicine catalog");renderRows(body,[["Medicine ID","Medicine","Generic","Brand","Strength / Form","Category","Prescription field","Status","Record type"],...rows]);}
           if(section==="Inventory"){const list=document.createElement("div");list.className="dashboard-results";body.appendChild(list);(data.inventory||[]).forEach(m=>{const card=document.createElement("article");card.className="dashboard-card";addText(card,"h3",`${m.name}${m.strength?` ? ${m.strength}`:""}`);addText(card,"p",`Pharmacy: ${m.pharmacy?.name||"Unknown"} ? ${m.pharmacyId} ? Medicine ID ${m.medicineId}`);addText(card,"p",`${m.demoData?"DEMO DATA":"Saved data"} ? ${m.availabilityStatus} ? Expiry ${m.expiryDate||"not set"}`);const form=adminForm([["quantity","Quantity"],["price","Price"],["expiryDate","Expiry date"]]);for(const [key,value] of Object.entries({quantity:m.quantity,price:m.price,expiryDate:m.expiryDate||""}))form.elements[key].value=value;form.querySelector("button").textContent="Save inventory";form.onsubmit=async e=>{e.preventDefault();const b=Object.fromEntries(new FormData(form));b.quantity=Number(b.quantity);b.price=Number(b.price);await apiRequest(`/admin/medicines/${encodeURIComponent(m.id)}`,{method:"PATCH",body:b});location.reload();};card.appendChild(form);const del=document.createElement("button");del.className="dashboard-action";del.textContent="Delete inventory record";del.onclick=async()=>{if(confirm(`Delete ${m.name} at ${m.pharmacy?.name||"this pharmacy"}?`)){await apiRequest(`/admin/medicines/${encodeURIComponent(m.id)}`,{method:"DELETE"});location.reload();}};card.appendChild(del);list.appendChild(card);});const form=adminForm([["name","Medicine name"],["strength","Strength"],["pharmacyId","Pharmacy ID"],["quantity","Quantity"],["price","Price"],["expiryDate","Expiry date"]]);body.appendChild(form);form.onsubmit=async e=>{e.preventDefault();const b=Object.fromEntries(new FormData(form));b.quantity=Number(b.quantity);b.price=Number(b.price);await apiRequest("/admin/medicines",{method:"POST",body:b});location.reload();};}

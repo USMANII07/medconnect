@@ -1,34 +1,22 @@
-
 # Dependencies
 node_modules/
 **/node_modules/
 
-# Environment secrets
+# Environment files and secrets
 .env
 .env.*
 !.env.example
 !.env.sample
 
-# Logs
+# Local runtime data (created by the backend on startup)
+backend/data/*.json
+
+# Logs and temporary files
 *.log
 npm-debug.log*
 yarn-debug.log*
-
-# System files
-.DS_Store
-Thumbs.db
-desktop.ini
-
-# IDE
-.vscode/
-.idea/
-
-# Temporary files
 *.tmp
 *.bak
-
-# Build output
-coverage/
 
 # Local databases and backups
 *.sqlite
@@ -36,10 +24,18 @@ coverage/
 *.db
 *.dump
 
+# IDE and local test profiles
+.vscode/
+.idea/
 .edge-signup-test/
-.edge-signup-test/
-node_modules/
-.env
-.env.*
-!.env.example
-*.log
+
+# Platform/build output
+.vercel/
+dist/
+build/
+coverage/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -11,12 +11,80 @@ document.getElementById("navSignup")?.addEventListener("click", openSignup);
 document.getElementById("heroLogin")?.addEventListener("click", openLogin);
 document.getElementById("heroSignup")?.addEventListener("click", openSignup);
 
+// LANDING PAGE PRODUCT CAROUSEL
+const productCarousel = document.getElementById("productCarousel");
+if (productCarousel) {
+    const track = productCarousel.querySelector(".carousel-track");
+    const slides = [...productCarousel.querySelectorAll(".carousel-slide")];
+    const dots = [...document.querySelectorAll(".carousel-dot")];
+    const controls = document.querySelector(".carousel-controls");
+    const carouselRoot = productCarousel.closest(".image-card");
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let activeSlide = 0;
+    let autoplay;
+
+    const showSlide = index => {
+        activeSlide = (index + slides.length) % slides.length;
+        track.style.transform = `translateX(-${activeSlide * (100 / slides.length)}%)`;
+        slides.forEach((slide, i) => slide.setAttribute("aria-hidden", String(i !== activeSlide)));
+        dots.forEach((dot, i) => {
+            dot.classList.toggle("active", i === activeSlide);
+            if (i === activeSlide) dot.setAttribute("aria-current", "true");
+            else dot.removeAttribute("aria-current");
+        });
+    };
+
+    const stopAutoplay = () => window.clearInterval(autoplay);
+    const startAutoplay = () => {
+        stopAutoplay();
+        if (!reducedMotion.matches && !carouselRoot?.matches(":hover, :focus-within")) {
+            autoplay = window.setInterval(() => showSlide(activeSlide + 1), 6000);
+        }
+    };
+
+    dots.forEach((dot, index) => dot.addEventListener("click", () => {
+        showSlide(index);
+        startAutoplay();
+    }));
+    controls?.querySelectorAll("[data-carousel-direction]").forEach(button => {
+        button.addEventListener("click", () => {
+            showSlide(activeSlide + Number(button.dataset.carouselDirection));
+            startAutoplay();
+        });
+    });
+    productCarousel.addEventListener("keydown", event => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        showSlide(activeSlide + (event.key === "ArrowRight" ? 1 : -1));
+        startAutoplay();
+    });
+    carouselRoot?.addEventListener("mouseenter", stopAutoplay);
+    carouselRoot?.addEventListener("mouseleave", startAutoplay);
+    carouselRoot?.addEventListener("focusin", stopAutoplay);
+    carouselRoot?.addEventListener("focusout", event => {
+        if (!carouselRoot.contains(event.relatedTarget)) startAutoplay();
+    });
+    reducedMotion.addEventListener?.("change", startAutoplay);
+    startAutoplay();
+}
+
 // SIGNUP FORM
 const signupForm = document.getElementById("signupForm");
 if (signupForm) {
     const signupMessage = document.getElementById("signupMessage");
     const submitButton = document.getElementById("signupSubmit");
     const confirmPassword = document.getElementById("confirmPassword");
+    const roleSelect = document.getElementById("role");
+    const licenseField = document.getElementById("pharmacyLicenseField");
+    const licenseInput = document.getElementById("pharmacyLicenseNumber");
+
+    const syncLicenseField = () => {
+        const isPharmacist = roleSelect?.value === "Pharmacist";
+        if (licenseField) licenseField.hidden = !isPharmacist;
+        if (licenseInput) licenseInput.required = Boolean(isPharmacist);
+    };
+    roleSelect?.addEventListener("change", syncLicenseField);
+    syncLicenseField();
 
     signupForm.addEventListener("submit", async (event) => {
         event.preventDefault();
@@ -27,6 +95,7 @@ if (signupForm) {
 
         const formData = new FormData(signupForm);
         const password = formData.get("password");
+        const selectedRole = formData.get("role");
         if (password !== confirmPassword.value) {
             showSignupMessage("Passwords do not match. Please check both fields.", "error");
             confirmPassword.focus();
@@ -46,13 +115,18 @@ if (signupForm) {
                     name: formData.get("name").trim(),
                     email: formData.get("email").trim(),
                     password,
-                    role: formData.get("role")
+                    role: selectedRole,
+                    pharmacyLicenseNumber: selectedRole === "Pharmacist"
+                        ? String(formData.get("pharmacyLicenseNumber") || "").trim()
+                        : undefined
                 })
             });
             const result = await response.json().catch(() => ({}));
 
             if (response.status === 201) {
-                showSignupMessage("Your account has been created successfully.", "success");
+                showSignupMessage(selectedRole === "Pharmacist"
+                    ? "Your account is created. Your pharmacy license is now waiting for review."
+                    : "Your account has been created successfully.", "success");
                 signupForm.reset();
             } else if (response.status === 409) {
                 showSignupMessage("An account with this email already exists. Try signing in or use another email.", "error");

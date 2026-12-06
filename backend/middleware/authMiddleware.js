@@ -44,4 +44,17 @@ function requireRole(...roles) {
     };
 }
 
-module.exports = { requireAuth, requireRole };
+function requireVerifiedPharmacist(req, res, next) {
+    if (req.user?.role !== "Pharmacist") {
+        return res.status(403).json({ message: "You do not have permission to access this resource" });
+    }
+    if (req.user.licenseVerificationStatus === "Pending") {
+        return res.status(403).json({ message: "Your pharmacy license is awaiting review. You can use the pharmacist dashboard after it is verified." });
+    }
+    if (req.user.licenseVerificationStatus === "Rejected") {
+        return res.status(403).json({ message: "Your pharmacy license was not approved. Contact MedConnect support for next steps." });
+    }
+    return next();
+}
+
+module.exports = { requireAuth, requireRole, requireVerifiedPharmacist };

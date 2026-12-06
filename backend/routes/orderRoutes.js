@@ -1,9 +1,9 @@
 const express = require("express");
 const { readData, saveData } = require("../utils/database");
-const { requireAuth, requireRole } = require("../middleware/authMiddleware");
+const { requireAuth, requireRole, requireVerifiedPharmacist } = require("../middleware/authMiddleware");
 const router = express.Router();
 const customer = [requireAuth, requireRole("Customer")];
-const pharmacist = [requireAuth, requireRole("Pharmacist")];
+const pharmacist = [requireAuth, requireRole("Pharmacist"), requireVerifiedPharmacist];
 const admin = [requireAuth, requireRole("Admin")];
 const paymentsInFlight = new Set();
 let orderCreationInFlight = false;
@@ -149,6 +149,7 @@ router.get("/admin/data", ...admin, async (req, res) => {
                 sales: sales.length, salesRevenue: sales.reduce((sum, sale) => sum + Number(sale.total || 0), 0),
                 pending: orders.filter(o => o.status === "Pending").length,
                 pendingPharmacyApprovals: pharmacies.filter(p => p.approvalStatus === "Pending").length,
+                pendingLicenseReviews: users.filter(u => u.role === "Pharmacist" && u.licenseVerificationStatus === "Pending").length,
                 activePharmacies: pharmacies.filter(p => p.active !== false).length,
                 lowStock: inventoryRows.filter(m => m.availabilityStatus === "low-stock").length,
                 expiredInventory: inventoryRows.filter(m => m.availabilityStatus === "expired").length,
@@ -156,7 +157,27 @@ router.get("/admin/data", ...admin, async (req, res) => {
     } catch (e) { res.status(500).json({ message: "Unable to load admin data" }); }
 });
 router.patch("/admin/users/:userId", ...admin, async (req, res) => {
-    try { const users = await readData("users.json"); const user = users.find(u => String(u.id) === req.params.userId && u.role !== "Admin"); if (!user) return res.status(404).json({ message: "Account not found" }); if (typeof req.body?.active !== "boolean") return res.status(400).json({ message: "Provide active true or false" }); user.active = req.body.active; await saveData("users.json", users); res.json({ user: (({ passwordHash, ...safe }) => safe)(user) }); }
+    try {
+        const users = await readData("users.json");
+        const user = users.find(u => String(u.id) === req.params.userId && u.role !== "Admin");
+        if (!user) return res.status(404).json({ message: "Account not found" });
+        const body = req.body || {};
+        const changesActive = Object.prototype.hasOwnProperty.call(body, "active");
+        const changesLicense = Object.prototype.hasOwnProperty.call(body, "licenseVerificationStatus");
+        if (!changesActive && !changesLicense) return res.status(400).json({ message: "Provide an account or license review update" });
+        if (changesActive && typeof body.active !== "boolean") return res.status(400).json({ message: "active must be true or false" });
+        if (changesLicense) {
+            if (user.role !== "Pharmacist") return res.status(400).json({ message: "Only pharmacist licenses can be reviewed" });
+            if (!["Pending", "Verified", "Rejected"].includes(body.licenseVerificationStatus)) return res.status(400).json({ message: "Choose Pending, Verified, or Rejected" });
+            if (body.licenseVerificationStatus === "Verified" && !String(user.pharmacyLicenseNumber || "").trim()) return res.status(400).json({ message: "This pharmacist has not provided a license number" });
+            user.licenseVerificationStatus = body.licenseVerificationStatus;
+            user.licenseReviewedAt = new Date().toISOString();
+            user.licenseReviewedBy = String(req.user.id);
+        }
+        if (changesActive) user.active = body.active;
+        await saveData("users.json", users);
+        res.json({ user: (({ passwordHash, ...safe }) => safe)(user) });
+    }
     catch (e) { res.status(500).json({ message: "Unable to update account" }); }
 });
 router.post("/admin/pharmacies", ...admin, async (req, res) => {

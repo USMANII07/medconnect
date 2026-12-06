@@ -1,11 +1,11 @@
 const express = require("express");
 const { readData, saveData } = require("../utils/database");
-const { requireAuth, requireRole } = require("../middleware/authMiddleware");
+const { requireAuth, requireRole, requireVerifiedPharmacist } = require("../middleware/authMiddleware");
 const { joinInventory } = require("../utils/inventory");
 const enqueueMutation = require("../utils/mutationQueue");
 
 const router = express.Router();
-const pharmacistOnly = [requireAuth, requireRole("Pharmacist")];
+const pharmacistOnly = [requireAuth, requireRole("Pharmacist"), requireVerifiedPharmacist];
 
 router.get("/customer/medicines", requireAuth, requireRole("Customer", "Admin"), async (req, res) => {
     try {
